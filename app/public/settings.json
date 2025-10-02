@@ -1,0 +1,23 @@
+{
+	"mqttBroker": "mqtt://mqtt.local:1883",
+	"inputs": {
+		"input1": "S0",
+		"input2": "AJ PC",
+		"input3": "DJ PC",
+		"input4": "Input 4",
+		"input5": "Chromecast TV",
+		"input6": "Input 6",
+		"input7": "router0",
+		"input8": "J Desk"
+	},
+	"outputs": {
+		"output1": "Output 1",
+		"output2": "N Office TV",
+		"output3": "Play Room TV",
+		"output4": "Living Room TV",
+		"output5": "DJ Monitor",
+		"output6": "AJ Monitor",
+		"output7": "Output 7",
+		"output8": "J Desk HDMI/Optical"
+	}
+}

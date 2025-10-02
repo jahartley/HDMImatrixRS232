@@ -1,0 +1,29 @@
+services:
+  node:
+    image: node:latest
+    restart: always
+    working_dir: /app
+    networks:
+      dipv30:
+        ipv4_address: 10.0.30.59
+    volumes:
+      - /store/dockerConfig/hdmiMatrix/app:/app
+    devices:
+      - "/dev/ttyUSB0:/dev/ttyUSB0"   # give container access to RS232 device
+    group_add:
+      - dialout
+    stdin_open: true
+    tty: true
+    command: bash
+    #command: npm start
+    user: node
+    environment:
+      - NODE_ENV=production
+      - NPM_CONFIG_PREFIX=/home/node/.npm-global
+      - PATH=$PATH:/home/node/.npm-global/bin # optionally if you want to run npm global bin without specifying path
+      - PATH=$PATH:./node_modules/.bin
+      
+    
+networks:
+  dipv30:
+    external: true

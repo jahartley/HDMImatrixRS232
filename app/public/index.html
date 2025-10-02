@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		<title>HDMI Matrix Control</title>
+		<style>
+		body { font-family: sans-serif; background: #111; color: #eee; margin: 0; padding: 20px; }
+		h1, h2 { margin-top: 20px; }
+		.grid { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 10px; }
+		.switch-grid {
+			display: grid;
+			grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+			gap: 10px;
+			margin-top: 10px;
+		}
+		.switch-col {
+			display: flex;
+			flex-direction: column;
+			background: #060934;
+			border: 1px solid #444;
+			border-radius: 4px;
+			gap: 5px;
+			padding: 5px;
+		}
+		.switch-col-header {
+			font-weight: bold;
+			text-align: center;
+			margin: 5px;
+			color: #fff;
+			padding: 4px;
+		}
+		.card {
+			flex: 1 1 calc(25% - 20px); /* 4 per row */
+			min-width: 200px;
+			background: #1c1c1c;
+			border: 1px solid #444;
+			border-radius: 10px;
+			padding: 15px;
+			box-sizing: border-box;
+			box-shadow: 0 2px 6px rgba(0,0,0,0.6);
+		}
+		#systemGrid .card {
+			text-align: center;
+		}
+		.card-inner {
+			margin: 0 auto;
+			text-align: left;
+			width: fit-content;
+		}
+		.card strong { display: block; margin-bottom: 8px; font-size: 1.1em; color: #fff; }
+		.status-true { color: #0f0; font-weight: bold; }
+		.status-false { color: #f44; font-weight: bold; }
+		.status-error { color: #ff9800; font-weight: bold; }
+		#log { height: 200px; overflow-y: scroll; border: 1px solid #555; padding: 5px; background: #000; margin-top: 20px; }
+		button { padding: 6px; background: #222; color: #eee; border: 1px solid #444; cursor: pointer; margin: 3px 10px; }
+		button:hover { background: #333; }
+		/* Modal styling */
+		.modal {
+			display: none;
+			position: fixed;
+			z-index: 9999;
+			left: 0; top: 0;
+			width: 100%; height: 100%;
+			overflow: auto;
+			background-color: rgba(0,0,0,0.7);
+		}
+		.modal-content {
+			background-color: #1a1a1a;
+			margin: 5% auto;
+			padding: 20px;
+			border: 1px solid #444;
+			width: 80%; max-width: 800px;
+			max-height: 80%;
+			overflow-y: auto;
+			border-radius: 10px;
+			box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+			color: #eee;
+		}
+		#modalClose {
+			float: right;
+			font-size: 1.5em;
+			cursor: pointer;
+			color: #aaa;
+		}
+		#modalClose:hover { color: #fff; }
+	</style>
+	</head>
+	<body>
+		<h1>HDMI Matrix Control</h1>
+		<button id="refreshBtn">Refresh Status</button>
+		<button onclick="window.location.href='settings.html'">Setup</button>
+
+		<h2>System Routing</h2>
+		<div class="grid" id="systemGrid"></div>
+
+		<h2>Inputs</h2>
+		<div class="grid" id="inputsGrid"></div>
+
+		<h2>Outputs</h2>
+		<div class="grid" id="outputsGrid"></div>
+
+		<h2>Switch Input → Output</h2>
+		<div class="switch-grid" id="buttonGrid"></div>
+
+		<h2>Matrix Serial Log</h2>
+		<div id="log"></div>
+
+		<!-- EDID Modal -->
+		<div id="edidModal" class="modal">
+			<div class="modal-content">
+				<span id="modalClose">&times;</span>
+				<h2 id="modalTitle">Output EDID Info</h2>
+				<div id="modalBody"></div>
+			</div>
+		</div>
+
+		<script src="/socket.io/socket.io.js"></script>
+		<script>
+		const logDiv = document.getElementById('log');
+		const sysGrid = document.getElementById('systemGrid');
+		const inputsGrid = document.getElementById('inputsGrid');
+		const outputsGrid = document.getElementById('outputsGrid');
+		const socket = io();
+
+		let settings = null;
+		let statusData = { system: [], inputs: {}, outputs: {} };
+
+		// --- serial log ---
+		socket.on('matrix-response', msg => {
+			console.log('[matrix-response]', msg);
+			const line = document.createElement('div');
+			line.textContent = msg;
+			logDiv.appendChild(line);
+			logDiv.scrollTop = logDiv.scrollHeight;
+		});
+
+		// --- status update (partial safe) ---
+		socket.on('status-update', data => {
+			console.log('[status-update]', data);
+			if (data.system) statusData.system = data.system;
+			if (data.inputs) statusData.inputs = data.inputs;
+			if (data.outputs) statusData.outputs = data.outputs;
+			renderSystem();
+			renderInputs();
+			renderOutputs();
+		});
+
+		// --- helpers ---
+		function formatTF(val) {
+			if (val === true) return '<span class="status-true">True</span>';
+			if (val === false) return '<span class="status-false">False</span>';
+			return '<span class="status-error">ERROR</span>';
+		}
+
+		// --- render functions ---
+		function renderSystem() {
+			sysGrid.innerHTML = '';
+			for (let o = 1; o <= 8; o++) {
+				const route = statusData.system.find(r => r.output === o);
+				const outName = settings?.outputs[`output${o}`] || '';
+				const inNum = route ? route.input : 'ERROR';
+				const inName = (route && settings?.inputs[`input${inNum}`]) || 'ERROR';
+				const card = document.createElement('div');
+				card.className = 'card';
+				card.innerHTML = `<strong>Output ${o}: ${outName}</strong><p>Showing</p><strong>Input ${inNum}: ${inName}</strong>`;
+				sysGrid.appendChild(card);
+			}
+		}
+
+		function renderInputs() {
+			inputsGrid.innerHTML = '';
+			for (let i = 1; i <= 8; i++) {
+				const info = statusData.inputs[i];
+				const name = settings?.inputs[`input${i}`] || '';
+				const card = document.createElement('div');
+				card.className = 'card';
+				card.innerHTML = `
+					<div class="card-inner">
+						<strong>Input ${i}: ${name}</strong><br>
+						Input Connected: ${formatTF(info?.connected)}<br>
+						HDCP Operating: ${formatTF(info?.hdcp)}<br>
+						HDCP in Compliance: ${formatTF(info?.compliance)}
+					</div>`;
+				inputsGrid.appendChild(card);
+			}
+		}
+
+		function renderOutputs() {
+				outputsGrid.innerHTML = '';
+				for (let i = 1; i <= 8; i++) {
+						const info = statusData.outputs[i];
+						const name = settings?.outputs[`output${i}`] || '';
+						const card = document.createElement('div');
+						card.className = 'card';
+						card.innerHTML = `
+							<div class="card-inner">
+								<strong>Output ${i}: ${name}</strong><br>
+								Output Connected: ${formatTF(info?.connected)}<br>
+								Resolution: ${info?.resolution ?? '<span class="status-error">ERROR</span>'}<br>
+								Audio Enabled: ${formatTF(info?.audio)}<br>
+								HDCP Operating: ${formatTF(info?.hdcp)}<br>
+								<em style="color:#888;font-size:0.9em;">Click for EDID details</em>
+							</div>`;
+						card.style.cursor = "pointer";
+						card.onclick = () => {
+						if (info?.edidParsed) {
+								showEdidModal(i, name, info.edidParsed);
+						} else {
+								showEdidModal(i, name, null);
+						}
+						};
+
+						outputsGrid.appendChild(card);
+				}
+		}
+
+
+		// --- EDID Modal ---
+		function showEdidModal(outputNum, outputName, edid) {
+		const modal = document.getElementById('edidModal');
+		const modalTitle = document.getElementById('modalTitle');
+		const modalBody = document.getElementById('modalBody');
+
+		modalTitle.textContent = `Output ${outputNum}: ${outputName} EDID Info`;
+
+		if (!edid) {
+				modalBody.innerHTML = `<p><strong>No EDID data available yet.</strong></p>`;
+				modal.style.display = "block";
+				return;
+		}
+
+		let html = '';
+		html += `<p><strong>Manufacturer:</strong> ${edid.manufacturer || 'Unknown'}</p>`;
+		html += `<p><strong>Product Code:</strong> ${edid.productCode} | <strong>Serial:</strong> ${edid.serialNumber}</p>`;
+		html += `<p><strong>Year/Week:</strong> ${edid.year}/${edid.week}</p>`;
+		if (edid.preferredTiming) {
+				html += `<p><strong>Preferred Timing:</strong> ${edid.preferredTiming.hActive}x${edid.preferredTiming.vActive} @ ${(edid.preferredTiming.pixelClockHz/1000000).toFixed(2)} MHz</p>`;
+		}
+
+		if (edid.ceaExtension) {
+				html += `<h3>CEA Extension v${edid.ceaExtension.version}</h3>`;
+				edid.ceaExtension.blocks.forEach(block => {
+				if (block.type === 'Video') {
+						html += `<p><strong>Video Modes (VIC):</strong></p><ul>`;
+						block.vic.forEach(v => {
+						html += `<li>VIC ${v.vic}: ${v.description}</li>`;
+						});
+						html += `</ul>`;
+				} else if (block.type === 'Audio') {
+						html += `<p><strong>Audio Formats:</strong></p><ul>`;
+						block.formats.forEach(a => {
+						html += `<li>${a.formatName} (Code ${a.formatCode}), Channels: ${a.channels}</li>`;
+						});
+						html += `</ul>`;
+				} else {
+						html += `<p><strong>${block.type} Block:</strong> ${block.hex || block.raw}</p>`;
+				}
+				});
+				if (edid.ceaExtension.dtds?.length) {
+				html += `<p><strong>Detailed Timings:</strong></p><ul>`;
+				edid.ceaExtension.dtds.forEach(d => {
+						html += `<li>${d.hActive}x${d.vActive} @ ${(d.pixelClockHz/1000000).toFixed(2)} MHz</li>`;
+				});
+				html += `</ul>`;
+				}
+		}
+
+		modalBody.innerHTML = html;
+		modal.style.display = "block";
+		}
+
+
+		document.getElementById('modalClose').onclick = () => {
+			document.getElementById('edidModal').style.display = "none";
+		};
+		window.onclick = (event) => {
+			const modal = document.getElementById('edidModal');
+			if (event.target === modal) modal.style.display = "none";
+		};
+
+		// --- refresh button ---
+		document.getElementById('refreshBtn').onclick = () => {
+			fetch('/status');
+		};
+
+		// --- load settings + build switch grid ---
+		fetch('/api/settings')
+			.then(res => res.json())
+			.then(data => {
+				settings = data;
+				const inputs = settings.inputs;
+				const outputs = settings.outputs;
+				const buttonGrid = document.getElementById('buttonGrid');
+				for (let i = 1; i <= 8; i++) {
+					const col = document.createElement('div');
+					col.className = 'switch-col';
+					const header = document.createElement('div');
+					header.className = 'switch-col-header';
+					header.textContent = `Input ${i}: ${inputs[`input${i}`]}`;
+					col.appendChild(header);
+					for (let j = 1; j <= 8; j++) {
+						const btn = document.createElement('button');
+						btn.textContent = `I${i} ${inputs[`input${i}`]} → O${j} ${outputs[`output${j}`]}`;
+						btn.onclick = async () => {
+							const res = await fetch('/switch', {
+								method: 'POST',
+								headers: { 'Content-Type': 'application/json' },
+								body: JSON.stringify({ input: i, output: j })
+							});
+							console.log('API response:', await res.json());
+						};
+						col.appendChild(btn);
+					}
+					buttonGrid.appendChild(col);
+				}
+				renderSystem(); renderInputs(); renderOutputs();
+			});
+
+		socket.on('settings-updated', () => {
+			console.log('Settings updated, reloading page...');
+			location.reload();
+		});
+	</script>
+	</body>
+</html>

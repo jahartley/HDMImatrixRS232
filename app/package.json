@@ -1,0 +1,26 @@
+{
+	"name": "hdmi_matrix_controller",
+	"version": "0.0.3",
+	"description": "Web api and interface to control an 8x8 HDMI matrix over serial",
+	"main": "index.js",
+	"type": "module",
+	"scripts": {
+		"start": "npm install && node index.js"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/jahartley/HDMImatrixRS232.git"
+  	},
+	"author": "Judson Hartley <gitprojects@jahartley.com>",
+	"license": "ISC",
+	"dependencies": {
+		"@serialport/parser-readline": "^13.0.0",
+		"express": "^5.1.0",
+		"mqtt": "^5.14.1",
+		"serialport": "^13.0.0",
+		"socket.io": "^4.8.1"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.2.4"
+	}
+}

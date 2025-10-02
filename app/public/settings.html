@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		<title>Matrix Settings</title>
+		<style>
+		body { font-family: sans-serif; background: #111; color: #eee; }
+		textarea { width: 100%; height: 300px; background: #000; color: #0f0; font-family: monospace; }
+		button { padding: 10px; margin-top: 10px; background: #222; color: #eee; border: 1px solid #444; cursor: pointer; }
+		button:hover { background: #333; }
+	</style>
+		<script src="/socket.io/socket.io.js"></script>
+	</head>
+	<body>
+		<h1>Matrix Settings</h1>
+		<textarea id="settingsBox"></textarea>
+		<br>
+		<button id="saveBtn">Save</button>
+
+		<script>
+		const settingsBox = document.getElementById('settingsBox');
+		const saveBtn = document.getElementById('saveBtn');
+		const socket = io()
+		socket.on('settings-updated', () => {
+			console.log('Settings updated externally, reloading...')
+			location.reload()
+		})
+
+		// load settings
+		fetch('/api/settings')
+			.then(res => res.json())
+			.then(data => {
+				settingsBox.value = JSON.stringify(data, null, 2);
+			});
+
+		// save settings
+		saveBtn.onclick = () => {
+			try {
+				const newData = JSON.parse(settingsBox.value);
+				fetch('/api/settings', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify(newData)
+				}).then(res => res.json()).then(resp => {
+					alert('Saved successfully');
+				});
+			} catch (e) {
+				alert('Invalid JSON: ' + e.message);
+			}
+		};
+	</script>
+	</body>
+</html>
